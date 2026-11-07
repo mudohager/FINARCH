@@ -1,0 +1,275 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-arabic: 'IBM Plex Sans Arabic', 'Cairo', sans-serif;
+    --font-latin: 'Plus Jakarta Sans', sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+    
+    /* Design Tokens - FINARCH Global Design System */
+    --color-bg-page: #F3F6F2;
+    --color-bg-card: #FFFFFF;
+    --color-bg-header-dark: #173D32;
+    --color-emerald-primary: #258263;
+    --color-emerald-light: #DDEFE6;
+    --color-gold-calm: #C49A43;
+    --color-text-primary: #25352E;
+    --color-text-secondary: #53645C;
+    --color-border-divider: #DCE5DE;
+  }
+
+  body {
+    font-family: var(--font-arabic);
+    letter-spacing: -0.01em;
+  }
+
+  [dir="rtl"] {
+    font-family: var(--font-arabic);
+  }
+
+  [dir="ltr"] {
+    font-family: var(--font-latin);
+  }
+
+  .font-mono {
+    font-family: var(--font-mono) !important;
+  }
+
+  /* SYSTEMIC CONTRAST & THEME TOKENS: LIGHT MODE */
+  html:not(.dark) {
+    color-scheme: light;
+    --bg-main: #F3F6F2;
+    --bg-section: #FFFFFF;
+    --bg-card: #FFFFFF;
+    --emerald-pri: #258263;
+    --emerald-mid: #1F6B52;
+    --emerald-lt: #DDEFE6;
+    --gold-pri: #C49A43;
+    --gold-lt: #F7F1E5;
+    --text-primary: #25352E;
+    --text-secondary: #53645C;
+    --text-muted: #6E7E76;
+    --border-color: #DCE5DE;
+  }
+
+  /* SYSTEMIC CONTRAST & THEME TOKENS: DARK MODE */
+  html.dark {
+    color-scheme: dark;
+    --bg-main: #0A1612;
+    --bg-section: #11221B;
+    --bg-card: #172D24;
+    --emerald-pri: #258263;
+    --emerald-mid: #2EB086;
+    --emerald-lt: #18362B;
+    --gold-pri: #D4AF37;
+    --gold-lt: #3A3018;
+    --text-primary: #FFFFFF;
+    --text-secondary: #B4C6BD;
+    --text-muted: #7E9489;
+    --border-color: #244035;
+  }
+
+  /* Global Body Styles */
+  html:not(.dark) body {
+    color: #25352E;
+    background-color: #F3F6F2;
+  }
+
+  html.dark body {
+    color: #FFFFFF;
+    background-color: #0A1612;
+  }
+
+  /* Headings & High-Order Titles Hierarchy */
+  html:not(.dark) h1,
+  html:not(.dark) h2,
+  html:not(.dark) h3,
+  html:not(.dark) h4,
+  html:not(.dark) h5,
+  html:not(.dark) h6 {
+    color: #25352E !important;
+    font-weight: 700;
+  }
+
+  html.dark h1,
+  html.dark h2,
+  html.dark h3,
+  html.dark h4,
+  html.dark h5,
+  html.dark h6 {
+    color: #FFFFFF !important;
+    font-weight: 700;
+  }
+
+  /* Secondary texts, descriptions & labels in light mode */
+  html:not(.dark) .text-gray-400,
+  html:not(.dark) .text-slate-400,
+  html:not(.dark) .text-gray-500,
+  html:not(.dark) .text-slate-500 {
+    color: #53645C;
+    font-weight: 500;
+  }
+
+  /* Table headers & labels in light mode */
+  html:not(.dark) th {
+    color: #25352E !important;
+    font-weight: 600;
+  }
+
+  /* Form placeholders */
+  html:not(.dark) ::placeholder {
+    color: #7E9489 !important;
+    opacity: 1 !important;
+  }
+
+  /* High contrast badge colors in Light Mode */
+  html:not(.dark) .text-emerald-400,
+  html:not(.dark) .text-emerald-300,
+  html:not(.dark) .text-green-400 {
+    color: #1F6B52 !important;
+    font-weight: 600;
+  }
+
+  html:not(.dark) .text-amber-400,
+  html:not(.dark) .text-yellow-400 {
+    color: #A37C2C !important;
+    font-weight: 600;
+  }
+
+  html:not(.dark) .text-rose-400,
+  html:not(.dark) .text-red-400 {
+    color: #991b1b !important;
+    font-weight: 600;
+  }
+
+  html:not(.dark) .text-blue-400,
+  html:not(.dark) .text-indigo-400 {
+    color: #1e40af !important;
+    font-weight: 600;
+  }
+
+  /* Custom Smooth Scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(37, 130, 99, 0.35);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(37, 130, 99, 0.65);
+  }
+}
+
+/* 3D, Depth, 4D Motion and SaaS Micro-Interactions */
+@layer utilities {
+  .saas-card {
+    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease;
+  }
+  .saas-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 14px 32px -10px rgba(37, 130, 99, 0.18);
+  }
+  .saas-card:active {
+    transform: scale(0.988);
+  }
+
+  .saas-btn {
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .saas-btn:hover {
+    transform: translateY(-2px);
+    filter: brightness(1.06);
+  }
+  .saas-btn:active {
+    transform: scale(0.96);
+  }
+
+  /* 3D Icon Micro-interaction */
+  .icon-3d {
+    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.3s ease;
+  }
+  .icon-3d:hover {
+    transform: rotateY(16deg) rotateX(8deg) scale(1.1);
+    filter: drop-shadow(0 4px 10px rgba(196, 154, 67, 0.35));
+  }
+  .icon-3d:active {
+    transform: scale(0.95);
+  }
+
+  .gold-glow {
+    box-shadow: 0 0 25px -4px rgba(196, 154, 67, 0.35);
+  }
+
+  .emerald-glow {
+    box-shadow: 0 0 25px -4px rgba(37, 130, 99, 0.35);
+  }
+
+  .perspective-1000 {
+    perspective: 1000px;
+  }
+
+  .preserve-3d {
+    transform-style: preserve-3d;
+  }
+}
+
+/* Accessibility: Respect Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Print styles for certificates and official archive reports */
+@media print {
+  body {
+    background: white !important;
+    color: black !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+}
+
+/* PDF.js Text Layer styling for correct Arabic shaping and RTL support */
+.textLayer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+  opacity: 0.25;
+  line-height: 1.0;
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
+  pointer-events: auto;
+  z-index: 2;
+}
+
+.textLayer span {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  direction: inherit;
+}
+
+.textLayer ::selection {
+  background: rgba(37, 130, 99, 0.35);
+  color: transparent;
+}

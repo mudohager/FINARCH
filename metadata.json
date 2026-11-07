@@ -1,0 +1,6 @@
+{
+  "name": "FINARCH – AI Financial & Legal Archive System",
+  "description": "Enterprise AI-powered financial and legal document archiving system for major investment corporations, featuring automated OCR, archival numbering, multi-stage approval workflows, and intelligent semantic search.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
