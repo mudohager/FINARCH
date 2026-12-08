@@ -1,0 +1,718 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Primitive Helpers (Pillar 3, Pillar 4, Anti-Denial-of-Wallet Order)
+    // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAnonymousAuth() {
+      return isSignedIn()
+        && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function hasUserProfile() {
+      return isSignedIn() && exists(userDocPath(request.auth.uid));
+    }
+
+    function getUserProfile() {
+      return get(userDocPath(request.auth.uid)).data;
+    }
+
+    function isUserActive() {
+      return !hasUserProfile()
+        || !('status' in getUserProfile())
+        || getUserProfile().status == 'active';
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && isUserActive() && (
+        request.auth.token.email_verified == true
+        || isAnonymousAuth()
+      );
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isVerifiedUser() && hasUserProfile() && getUserProfile().role == 'admin');
+    }
+
+    function userRole() {
+      return isBootstrappedAdmin()
+        ? 'admin'
+        : (hasUserProfile() ? getUserProfile().role : 'employee');
+    }
+
+    function canViewTopSecret() {
+      return isAdmin()
+        || userRole() == 'board_chair'
+        || (hasUserProfile() && getUserProfile().canViewTopSecret == true);
+    }
+
+    function canPermanentlyDelete() {
+      return isAdmin()
+        || (hasUserProfile() && getUserProfile().canPermanentlyDelete == true);
+    }
+
+    function emailDocId() {
+      return 'email_' + request.auth.token.email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function hasPreprovisionedEmailDoc() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/users/$(emailDocId()));
+    }
+
+    function getPreprovisionedEmailDoc() {
+      return get(/databases/$(database)/documents/users/$(emailDocId())).data;
+    }
+
+    // =========================================================================
+    // Entity Validators (Pillar 2 & Pillar 5)
+    // =========================================================================
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'id', 'nameAr', 'nameEn', 'role', 'titleAr', 'titleEn',
+          'departmentAr', 'departmentEn', 'avatarUrl',
+          'canViewTopSecret', 'canApproveWorkflows', 'canManageSettings',
+          'canManageUsers', 'canPermanentlyDelete', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'nameAr', 'nameEn', 'email', 'role', 'status', 'isTestSession', 'linkedUid',
+          'titleAr', 'titleEn', 'departmentAr', 'departmentEn', 'avatarUrl',
+          'canViewTopSecret', 'canApproveWorkflows', 'canManageSettings',
+          'canManageUsers', 'canPermanentlyDelete', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.nameAr is string && data.nameAr.size() >= 1 && data.nameAr.size() <= 150
+        && data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 150
+        && (!('email' in data) || (data.email is string && data.email.size() <= 320))
+        && data.role in ['admin', 'board_chair', 'accountant', 'legal_advisor', 'employee']
+        && (!('status' in data) || data.status in ['active', 'disabled'])
+        && (!('isTestSession' in data) || data.isTestSession is bool)
+        && (!('linkedUid' in data) || (data.linkedUid is string && data.linkedUid.size() <= 128))
+        && data.titleAr is string && data.titleAr.size() <= 150
+        && data.titleEn is string && data.titleEn.size() <= 150
+        && data.departmentAr is string && data.departmentAr.size() <= 150
+        && data.departmentEn is string && data.departmentEn.size() <= 150
+        && data.avatarUrl is string && data.avatarUrl.size() <= 1024
+        && data.canViewTopSecret is bool
+        && data.canApproveWorkflows is bool
+        && data.canManageSettings is bool
+        && data.canManageUsers is bool
+        && data.canPermanentlyDelete is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isSafeInitialUserProfile(data) {
+      return isBootstrappedAdmin()
+        || (
+          isAnonymousAuth()
+          && data.role == 'admin'
+          && (!('isTestSession' in data) || data.isTestSession == true)
+          && data.canViewTopSecret == true
+          && data.canApproveWorkflows == true
+          && data.canManageSettings == true
+          && data.canManageUsers == true
+          && data.canPermanentlyDelete == true
+        )
+        || (
+          hasPreprovisionedEmailDoc()
+          && (!('status' in getPreprovisionedEmailDoc()) || getPreprovisionedEmailDoc().status == 'active')
+          && data.role == getPreprovisionedEmailDoc().role
+          && data.canViewTopSecret == getPreprovisionedEmailDoc().canViewTopSecret
+          && data.canApproveWorkflows == getPreprovisionedEmailDoc().canApproveWorkflows
+          && data.canManageSettings == getPreprovisionedEmailDoc().canManageSettings
+          && data.canManageUsers == getPreprovisionedEmailDoc().canManageUsers
+          && data.canPermanentlyDelete == getPreprovisionedEmailDoc().canPermanentlyDelete
+        )
+        || (
+          data.role == 'employee'
+          && (!('isTestSession' in data) || data.isTestSession == false)
+          && data.canViewTopSecret == false
+          && data.canApproveWorkflows == false
+          && data.canManageSettings == false
+          && data.canManageUsers == false
+          && data.canPermanentlyDelete == false
+        );
+    }
+
+    function isValidPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && data.email is string && data.email.size() <= 320
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCounter(data) {
+      return data.keys().hasAll(['categoryCode', 'year', 'lastSeq', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['categoryCode', 'year', 'lastSeq', 'updatedBy', 'updatedAt'])
+        && data.categoryCode in ['CON', 'FIN', 'INV', 'BOD', 'COR', 'ARC']
+        && data.year is int && data.year >= 2000 && data.year <= 2100
+        && data.lastSeq is int && data.lastSeq >= 1 && data.lastSeq <= 9999999
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidArchiveDocument(data) {
+      return data.keys().hasAll([
+          'id', 'archivalCode', 'referenceNumber', 'category', 'categoryCode',
+          'fileType', 'mimeType', 'fileName', 'fileSize', 'fileHash',
+          'storagePath', 'downloadUrl', 'titleAr', 'titleEn',
+          'departmentAr', 'departmentEn', 'departmentKey', 'year', 'date',
+          'relatedPartyAr', 'relatedPartyEn', 'confidentiality', 'status',
+          'pageCount', 'ocrTextAr', 'ocrTextEn', 'summaryAr', 'summaryEn',
+          'keywords', 'amount', 'currency', 'uploaderUid', 'uploaderNameAr',
+          'uploaderNameEn', 'assignedReviewerRole', 'workflow', 'statusHistory',
+          'rejectionReason', 'isPermanentHold', 'isDeleted', 'deletedAt',
+          'version', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'archivalCode', 'referenceNumber', 'category', 'categoryCode',
+          'fileType', 'mimeType', 'fileName', 'fileSize', 'fileHash',
+          'storagePath', 'downloadUrl', 'titleAr', 'titleEn',
+          'departmentAr', 'departmentEn', 'departmentKey', 'year', 'date',
+          'relatedPartyAr', 'relatedPartyEn', 'confidentiality', 'status',
+          'pageCount', 'ocrTextAr', 'ocrTextEn', 'summaryAr', 'summaryEn',
+          'keywords', 'amount', 'currency', 'uploaderUid', 'uploaderNameAr',
+          'uploaderNameEn', 'assignedReviewerRole', 'workflow', 'statusHistory',
+          'rejectionReason', 'isPermanentHold', 'isDeleted', 'deletedAt',
+          'version', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.archivalCode is string && data.archivalCode.size() >= 1 && data.archivalCode.size() <= 64
+        && data.referenceNumber is string && data.referenceNumber.size() <= 120
+        && data.category in ['contracts', 'financial', 'invoices', 'board_decisions', 'correspondence', 'archive_registry']
+        && data.categoryCode in ['CON', 'FIN', 'INV', 'BOD', 'COR', 'ARC']
+        && data.fileType in ['pdf', 'docx', 'xlsx', 'image']
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 150
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 255
+        && data.fileSize is number && data.fileSize > 0 && data.fileSize <= 52428800
+        && data.fileHash is string && data.fileHash.size() == 64 && data.fileHash.matches('^[a-f0-9]{64}$')
+        && data.storagePath is string && data.storagePath.size() >= 1 && data.storagePath.size() <= 500
+        && data.downloadUrl is string && data.downloadUrl.size() >= 1 && data.downloadUrl.size() <= 2048
+        && data.titleAr is string && data.titleAr.size() >= 1 && data.titleAr.size() <= 300
+        && data.titleEn is string && data.titleEn.size() <= 300
+        && data.departmentAr is string && data.departmentAr.size() <= 150
+        && data.departmentEn is string && data.departmentEn.size() <= 150
+        && data.departmentKey in ['legal', 'finance', 'board', 'customer_service', 'archival_unit']
+        && data.year is int && data.year >= 2000 && data.year <= 2100
+        && data.date is string && data.date.size() <= 40
+        && data.relatedPartyAr is string && data.relatedPartyAr.size() <= 200
+        && data.relatedPartyEn is string && data.relatedPartyEn.size() <= 200
+        && data.confidentiality in ['normal', 'confidential', 'top_secret']
+        && data.status in ['draft', 'pending_review', 'approved', 'rejected', 'archived']
+        && data.pageCount is int && data.pageCount >= 0 && data.pageCount <= 5000
+        && data.ocrTextAr is string && data.ocrTextAr.size() <= 100000
+        && data.ocrTextEn is string && data.ocrTextEn.size() <= 100000
+        && data.summaryAr is string && data.summaryAr.size() <= 5000
+        && data.summaryEn is string && data.summaryEn.size() <= 5000
+        && data.keywords is list && data.keywords.size() <= 25
+        && (data.keywords.size() == 0 || (data.keywords[0] is string && data.keywords[0].size() <= 80))
+        && data.amount is number && data.amount >= 0
+        && data.currency is string && data.currency.size() <= 16
+        && isValidId(data.uploaderUid)
+        && data.uploaderNameAr is string && data.uploaderNameAr.size() <= 150
+        && data.uploaderNameEn is string && data.uploaderNameEn.size() <= 150
+        && data.assignedReviewerRole in ['admin', 'board_chair', 'accountant', 'legal_advisor', 'employee']
+        && data.workflow is list && data.workflow.size() <= 10
+        && data.statusHistory is list && data.statusHistory.size() <= 50
+        && data.rejectionReason is string && data.rejectionReason.size() <= 1000
+        && data.isPermanentHold is bool
+        && data.isDeleted is bool
+        && data.deletedAt is string && data.deletedAt.size() <= 50
+        && data.version is int && data.version >= 1 && data.version <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDocumentPreview(data, docId) {
+      return data.keys().hasAll(['docId', 'uploaderUid', 'fileType', 'htmlContent', 'sheetsJson', 'updatedAt'])
+        && data.keys().hasOnly(['docId', 'uploaderUid', 'fileType', 'htmlContent', 'sheetsJson', 'updatedAt'])
+        && data.docId == docId
+        && isValidId(data.uploaderUid)
+        && data.fileType in ['pdf', 'docx', 'xlsx', 'image']
+        && data.htmlContent is string && data.htmlContent.size() <= 400000
+        && data.sheetsJson is string && data.sheetsJson.size() <= 400000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll([
+          'id', 'userId', 'userNameAr', 'userNameEn', 'userRole',
+          'actionType', 'documentId', 'documentCode', 'detailsAr', 'detailsEn',
+          'status', 'timestamp'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'userNameAr', 'userNameEn', 'userRole',
+          'actionType', 'documentId', 'documentCode', 'detailsAr', 'detailsEn',
+          'status', 'timestamp'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && data.userNameAr is string && data.userNameAr.size() >= 1 && data.userNameAr.size() <= 150
+        && data.userNameEn is string && data.userNameEn.size() >= 1 && data.userNameEn.size() <= 150
+        && data.userRole in ['admin', 'board_chair', 'accountant', 'legal_advisor', 'employee']
+        && data.actionType in ['upload', 'ocr_run', 'edit', 'submit', 'approve', 'reject', 'resubmit', 'view', 'download', 'delete', 'restore', 'setting_change', 'user_role_change', 'ai_query']
+        && data.documentId is string && data.documentId.size() <= 128
+        && data.documentCode is string && data.documentCode.size() <= 64
+        && data.detailsAr is string && data.detailsAr.size() >= 1 && data.detailsAr.size() <= 1000
+        && data.detailsEn is string && data.detailsEn.size() >= 1 && data.detailsEn.size() <= 1000
+        && data.status in ['success', 'failed', 'warning']
+        && data.timestamp is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'id', 'actorUid', 'targetUid', 'targetRole', 'type',
+          'titleAr', 'titleEn', 'messageAr', 'messageEn',
+          'read', 'documentId', 'priority', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'actorUid', 'targetUid', 'targetRole', 'type',
+          'titleAr', 'titleEn', 'messageAr', 'messageEn',
+          'read', 'documentId', 'priority', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.actorUid)
+        && data.targetUid is string && data.targetUid.size() <= 128
+        && data.targetRole in ['all', 'admin', 'board_chair', 'accountant', 'legal_advisor', 'employee']
+        && data.type in ['upload', 'assignment', 'approved', 'rejected', 'resubmitted', 'expiry_alert', 'security']
+        && data.titleAr is string && data.titleAr.size() >= 1 && data.titleAr.size() <= 200
+        && data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 200
+        && data.messageAr is string && data.messageAr.size() >= 1 && data.messageAr.size() <= 600
+        && data.messageEn is string && data.messageEn.size() >= 1 && data.messageEn.size() <= 600
+        && data.read is bool
+        && data.documentId is string && data.documentId.size() <= 128
+        && data.priority in ['low', 'medium', 'high', 'urgent']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll([
+          'id', 'companyNameAr', 'companyNameEn', 'companyLocationAr', 'companyLocationEn',
+          'companyCapitalEgp', 'companyActivityAr', 'companyActivityEn',
+          'autoOcrEnabled', 'smartClassificationEnabled', 'twoFactorEnabled',
+          'backupSchedule', 'storageRetentionPolicyYears', 'archivalPrefix', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'companyNameAr', 'companyNameEn', 'companyLocationAr', 'companyLocationEn',
+          'companyCapitalEgp', 'companyActivityAr', 'companyActivityEn',
+          'autoOcrEnabled', 'smartClassificationEnabled', 'twoFactorEnabled',
+          'backupSchedule', 'storageRetentionPolicyYears', 'archivalPrefix', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.companyNameAr is string && data.companyNameAr.size() >= 1 && data.companyNameAr.size() <= 200
+        && data.companyNameEn is string && data.companyNameEn.size() >= 1 && data.companyNameEn.size() <= 200
+        && data.companyLocationAr is string && data.companyLocationAr.size() <= 200
+        && data.companyLocationEn is string && data.companyLocationEn.size() <= 200
+        && data.companyCapitalEgp is number && data.companyCapitalEgp >= 0
+        && data.companyActivityAr is string && data.companyActivityAr.size() <= 300
+        && data.companyActivityEn is string && data.companyActivityEn.size() <= 300
+        && data.autoOcrEnabled is bool
+        && data.smartClassificationEnabled is bool
+        && data.twoFactorEnabled is bool
+        && data.backupSchedule in ['daily', 'weekly']
+        && data.storageRetentionPolicyYears is int && data.storageRetentionPolicyYears >= 1 && data.storageRetentionPolicyYears <= 99
+        && data.archivalPrefix is string && data.archivalPrefix.size() >= 1 && data.archivalPrefix.size() <= 12
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data, userId) {
+      return data.keys().hasAll(['id', 'ownerUid', 'title', 'messages', 'isPinned', 'isDeleted', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'title', 'messages', 'isPinned', 'isDeleted', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.ownerUid == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.messages is list && data.messages.size() <= 200
+        && data.isPinned is bool
+        && data.isDeleted is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // Document Visibility & Reviewer Helpers
+    // =========================================================================
+    function isReviewerForCategory(category) {
+      return userRole() == 'board_chair'
+        || (userRole() == 'legal_advisor' && category in ['contracts', 'board_decisions'])
+        || (userRole() == 'accountant' && category in ['financial', 'invoices']);
+    }
+
+    function canReadArchiveDocument(docData) {
+      return isAdmin()
+        || docData.uploaderUid == request.auth.uid
+        || (
+          (docData.confidentiality != 'top_secret' || canViewTopSecret())
+          && (
+            (docData.status in ['approved', 'archived'] && !docData.isDeleted)
+            || (docData.status in ['pending_review', 'rejected'] && isReviewerForCategory(docData.category))
+            || (docData.isDeleted && canPermanentlyDelete())
+          )
+        );
+    }
+
+    function isAuthorizedDocReviewer(docData) {
+      return isAdmin()
+        || userRole() == 'board_chair'
+        || (docData.assignedReviewerRole == userRole())
+        || isReviewerForCategory(docData.category);
+    }
+
+    // =========================================================================
+    // Collections Rules
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (
+        isOwner(userId)
+        || isAdmin()
+        || isAnonymousAuth()
+        || (request.auth.token.email_verified == true && userId == emailDocId())
+      );
+      allow list: if isSignedIn() && (
+        isAdmin()
+        || isAnonymousAuth()
+        || resource.data.id == request.auth.uid
+      );
+
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().id == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && (!('isTestSession' in existing()) || existing().isTestSession == false || isOwner(userId))
+          )
+          || (
+            // Anonymous test-mode session owner may switch between the 5 roles on their own test session profile ONLY
+            isOwner(userId)
+            && isAnonymousAuth()
+            && (!('isTestSession' in existing()) || existing().isTestSession == true)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'role', 'titleAr', 'titleEn', 'departmentAr', 'departmentEn',
+              'canViewTopSecret', 'canApproveWorkflows', 'canManageSettings',
+              'canManageUsers', 'canPermanentlyDelete', 'updatedAt'
+            ])
+          )
+          || (
+            // Google user claiming their pre-provisioned email record on first login
+            request.auth.token.email_verified == true
+            && userId == emailDocId()
+            && (!('linkedUid' in existing()) || existing().linkedUid == '')
+            && incoming().linkedUid == request.auth.uid
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['linkedUid', 'updatedAt'])
+          )
+          || (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'nameAr', 'nameEn', 'titleAr', 'titleEn', 'departmentAr', 'departmentEn', 'avatarUrl', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(userId) && userId != request.auth.uid;
+
+      match /private/{infoId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(infoId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && (isOwner(userId) || isAdmin());
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(infoId)
+          && (isOwner(userId) || isAdmin())
+          && isValidPrivateInfo(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(infoId)
+          && (isOwner(userId) || isAdmin())
+          && isValidPrivateInfo(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+
+        allow delete: if isAdmin() && isValidId(userId) && isValidId(infoId);
+      }
+
+      match /conversations/{convId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(convId) && isOwner(userId);
+        allow list: if isSignedIn() && isOwner(userId);
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(convId)
+          && isOwner(userId)
+          && isValidConversation(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(convId)
+          && isOwner(userId)
+          && isValidConversation(incoming(), userId)
+          && incoming().id == existing().id
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'messages', 'isPinned', 'isDeleted', 'updatedAt']);
+
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(convId) && isOwner(userId);
+      }
+    }
+
+    match /counters/{counterId} {
+      allow get: if isSignedIn() && isValidId(counterId);
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(counterId)
+        && isValidCounter(incoming())
+        && incoming().lastSeq == 1
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(counterId)
+        && isValidCounter(incoming())
+        && incoming().categoryCode == existing().categoryCode
+        && incoming().year == existing().year
+        && incoming().lastSeq == existing().lastSeq + 1
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['lastSeq', 'updatedBy', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    match /documents/{docId} {
+      allow get: if isSignedIn() && isValidId(docId) && canReadArchiveDocument(resource.data);
+      allow list: if isSignedIn() && canReadArchiveDocument(resource.data);
+
+      allow create: if isVerifiedUser()
+        && isValidId(docId)
+        && isValidArchiveDocument(incoming())
+        && incoming().id == docId
+        && incoming().uploaderUid == request.auth.uid
+        && incoming().isDeleted == false
+        && incoming().version == 1
+        && (incoming().status in ['draft', 'pending_review'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(docId)
+        && isValidArchiveDocument(incoming())
+        && incoming().id == existing().id
+        && incoming().uploaderUid == existing().uploaderUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Admin full operational governance
+          isAdmin()
+          ||
+          // Action 1: Reviewer approves or advances pending review
+          (
+            existing().status == 'pending_review'
+            && existing().isDeleted == false
+            && isAuthorizedDocReviewer(existing())
+            && incoming().status in ['pending_review', 'approved']
+            && incoming().archivalCode == existing().archivalCode
+            && incoming().fileHash == existing().fileHash
+            && incoming().storagePath == existing().storagePath
+            && incoming().downloadUrl == existing().downloadUrl
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'assignedReviewerRole', 'workflow', 'statusHistory', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Reviewer rejects pending review (non-empty reason mandatory)
+          (
+            existing().status == 'pending_review'
+            && existing().isDeleted == false
+            && isAuthorizedDocReviewer(existing())
+            && incoming().status == 'rejected'
+            && incoming().rejectionReason is string
+            && incoming().rejectionReason.size() >= 3
+            && incoming().rejectionReason.size() <= 1000
+            && incoming().archivalCode == existing().archivalCode
+            && incoming().fileHash == existing().fileHash
+            && incoming().storagePath == existing().storagePath
+            && incoming().downloadUrl == existing().downloadUrl
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'rejectionReason', 'assignedReviewerRole', 'workflow', 'statusHistory', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 3: Uploader edits and resubmits draft/rejected document (cannot self-approve)
+          (
+            existing().uploaderUid == request.auth.uid
+            && existing().status in ['draft', 'rejected']
+            && existing().isDeleted == false
+            && incoming().status == 'pending_review'
+            && incoming().archivalCode == existing().archivalCode
+            && incoming().fileHash == existing().fileHash
+            && incoming().storagePath == existing().storagePath
+            && incoming().downloadUrl == existing().downloadUrl
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'titleAr', 'titleEn', 'referenceNumber', 'relatedPartyAr', 'relatedPartyEn',
+              'amount', 'currency', 'date', 'confidentiality', 'summaryAr', 'summaryEn',
+              'ocrTextAr', 'ocrTextEn', 'keywords', 'status', 'rejectionReason',
+              'assignedReviewerRole', 'workflow', 'statusHistory', 'version', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 4: Board Chair / Permanent-delete holder soft-deletes or restores non-held docs
+          (
+            (userRole() == 'board_chair' || canPermanentlyDelete())
+            && incoming().archivalCode == existing().archivalCode
+            && incoming().fileHash == existing().fileHash
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'isDeleted', 'deletedAt', 'statusHistory', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(docId)
+        && canPermanentlyDelete()
+        && existing().isDeleted == true
+        && existing().isPermanentHold == false;
+
+      match /preview/{previewId} {
+        allow get: if isSignedIn()
+          && isValidId(docId)
+          && isValidId(previewId)
+          && exists(/databases/$(database)/documents/documents/$(docId))
+          && canReadArchiveDocument(get(/databases/$(database)/documents/documents/$(docId)).data);
+        allow list: if isSignedIn()
+          && exists(/databases/$(database)/documents/documents/$(docId))
+          && canReadArchiveDocument(get(/databases/$(database)/documents/documents/$(docId)).data);
+
+        allow create, update: if isVerifiedUser()
+          && isValidId(docId)
+          && isValidId(previewId)
+          && exists(/databases/$(database)/documents/documents/$(docId))
+          && get(/databases/$(database)/documents/documents/$(docId)).data.uploaderUid == request.auth.uid
+          && isValidDocumentPreview(incoming(), docId)
+          && incoming().uploaderUid == request.auth.uid
+          && incoming().updatedAt == request.time;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(docId)
+          && isValidId(previewId)
+          && canPermanentlyDelete();
+      }
+    }
+
+    match /activityLogs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && (
+        isAdmin()
+        || userRole() == 'board_chair'
+        || resource.data.userId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin()
+        || userRole() == 'board_chair'
+        || resource.data.userId == request.auth.uid
+      );
+
+      allow create: if isVerifiedUser()
+        && isValidId(logId)
+        && isValidActivityLog(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().timestamp == request.time;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /notifications/{notifId} {
+      allow get: if isSignedIn() && isValidId(notifId) && (
+        isAdmin()
+        || resource.data.targetUid == request.auth.uid
+        || resource.data.targetRole == userRole()
+        || resource.data.targetRole == 'all'
+      );
+      allow list: if isSignedIn() && (
+        isAdmin()
+        || resource.data.targetUid == request.auth.uid
+        || resource.data.targetRole == userRole()
+        || resource.data.targetRole == 'all'
+      );
+
+      allow create: if isVerifiedUser()
+        && isValidId(notifId)
+        && isValidNotification(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(notifId)
+        && isValidNotification(incoming())
+        && (
+          isAdmin()
+          || existing().targetUid == request.auth.uid
+          || existing().targetRole == userRole()
+          || existing().targetRole == 'all'
+        )
+        && incoming().actorUid == existing().actorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+
+      allow delete: if isAdmin() && isValidId(notifId);
+    }
+
+    match /settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId);
+      allow list: if isAdmin();
+
+      allow create, update: if isVerifiedUser()
+        && isValidId(settingId)
+        && isAdmin()
+        && isValidSettings(incoming())
+        && incoming().id == settingId
+        && incoming().updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    match /test/{testId} {
+      allow get: if isSignedIn() && isValidId(testId);
+      allow list, write: if false;
+    }
+  }
+}

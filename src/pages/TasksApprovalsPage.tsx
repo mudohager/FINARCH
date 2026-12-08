@@ -4,206 +4,274 @@
  */
 
 import React, { useState } from 'react';
-import { useArchive } from '../context/ArchiveContext';
-import { 
-  CheckSquare, 
-  CheckCircle2, 
-  XCircle, 
-  AlertTriangle, 
-  Clock, 
-  FileText, 
-  UserCheck, 
-  ArrowUpRight 
+import {
+  CheckSquare,
+  CheckCircle2,
+  XCircle,
+  Edit3,
+  Eye,
+  Clock,
+  ShieldAlert,
 } from 'lucide-react';
+import { useArchive } from '../context/ArchiveContext';
+import { ArchiveDocument } from '../types';
 
 export const TasksApprovalsPage: React.FC = () => {
-  const { 
-    t, 
-    language, 
-    theme, 
-    activeDocuments, 
-    currentUser, 
-    setSelectedDocument, 
-    approveWorkflowStep, 
-    rejectWorkflowStep, 
-    requestWorkflowRevision 
+  const {
+    t,
+    language,
+    theme,
+    currentUser,
+    pendingReviewDocuments,
+    mySubmissions,
+    setSelectedDocument,
+    setEditingDocument,
+    setIsUploadModalOpen,
+    approveWorkflowStep,
+    rejectWorkflowStep,
   } = useArchive();
 
-  const [activeTab, setActiveTab] = useState<'my' | 'all'>('my');
-  const [commentInputs, setCommentInputs] = useState<Record<string, string>>({});
-  const [successToast, setSuccessToast] = useState<string>('');
-
-  const pendingDocs = activeDocuments.filter(d => 
-    d.status === 'under_review' || d.status === 'revision_requested'
+  const [activeTab, setActiveTab] = useState<'pending' | 'mine'>(
+    currentUser?.role === 'employee' ? 'mine' : 'pending'
   );
+  const [commentInputs, setCommentInputs] = useState<Record<string, string>>({});
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  const myTasks = pendingDocs.filter(d => {
-    if (currentUser.role === 'admin') return true; // Founder/Admin can see all tasks
-    return d.currentAssigneeRole === currentUser.role;
+  if (!currentUser) return null;
+
+  const myQueueDocs = pendingReviewDocuments.filter((doc) => {
+    if (currentUser.role === 'admin' || currentUser.role === 'board_chair') return true;
+    return (
+      doc.assignedReviewerRole === currentUser.role ||
+      (currentUser.role === 'legal_advisor' && (doc.category === 'contracts' || doc.category === 'board_decisions')) ||
+      (currentUser.role === 'accountant' && (doc.category === 'financial' || doc.category === 'invoices'))
+    );
   });
 
-  const displayList = activeTab === 'my' ? myTasks : pendingDocs;
+  const displayList: ArchiveDocument[] = activeTab === 'pending' ? myQueueDocs : mySubmissions;
 
-  const handleAction = (docId: string, action: 'approve' | 'reject' | 'revision') => {
-    const comment = commentInputs[docId] || '';
-    if (action === 'approve') {
-      approveWorkflowStep(docId, comment);
-      setSuccessToast(t.approveSuccess);
-    } else if (action === 'reject') {
-      rejectWorkflowStep(docId, comment);
-      setSuccessToast(t.rejectSuccess);
-    } else {
-      requestWorkflowRevision(docId, comment);
-      setSuccessToast(t.revisionSuccess);
+  const handleApprove = async (docId: string) => {
+    setToast(null);
+    try {
+      await approveWorkflowStep(docId, commentInputs[docId] || '');
+      setCommentInputs((prev) => ({ ...prev, [docId]: '' }));
+      setToast({ type: 'success', text: t.approveSuccess });
+    } catch (err: any) {
+      setToast({ type: 'error', text: err?.message || 'Approval failed' });
     }
-    setCommentInputs(prev => ({ ...prev, [docId]: '' }));
-    setTimeout(() => setSuccessToast(''), 4000);
+  };
+
+  const handleReject = async (docId: string) => {
+    setToast(null);
+    const reason = (commentInputs[docId] || '').trim();
+    if (reason.length < 3) {
+      setToast({
+        type: 'error',
+        text:
+          language === 'ar'
+            ? 'يرجى كتابة سبب الرفض في خانة الملاحظات (3 أحرف على الأقل).'
+            : 'Please enter a rejection comment (at least 3 characters).',
+      });
+      return;
+    }
+    try {
+      await rejectWorkflowStep(docId, reason);
+      setCommentInputs((prev) => ({ ...prev, [docId]: '' }));
+      setToast({ type: 'success', text: t.rejectSuccess });
+    } catch (err: any) {
+      setToast({ type: 'error', text: err?.message || 'Rejection failed' });
+    }
   };
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <CheckSquare className="w-5 h-5 text-[#205D4E]" />
-            <h1 className="text-xl sm:text-2xl font-black text-gray-900 dark:text-white">
-              {t.tasksTitle}
-            </h1>
+            <CheckSquare className="w-5 h-5 text-[#25A66A]" />
+            <h1 className="text-xl sm:text-2xl font-black text-gray-900 dark:text-white">{t.tasksTitle}</h1>
           </div>
           <p className="text-xs text-gray-400">{t.tasksSubtitle}</p>
         </div>
 
-        {/* View Toggle */}
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setActiveTab('my')}
+            onClick={() => setActiveTab('pending')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              activeTab === 'my'
+              activeTab === 'pending'
                 ? 'bg-[#176B45] text-white shadow-md'
                 : 'bg-white dark:bg-[#132019] text-[#29352E] dark:text-[#A6B7AC] border border-[#DCE3DC] dark:border-[#24382D]'
             }`}
           >
-            {t.myPendingTasks} ({myTasks.length})
+            {t.myPendingTasks} ({myQueueDocs.length})
           </button>
           <button
-            onClick={() => setActiveTab('all')}
+            onClick={() => setActiveTab('mine')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              activeTab === 'all'
+              activeTab === 'mine'
                 ? 'bg-[#176B45] text-white shadow-md'
                 : 'bg-white dark:bg-[#132019] text-[#29352E] dark:text-[#A6B7AC] border border-[#DCE3DC] dark:border-[#24382D]'
             }`}
           >
-            {t.allWorkflowTasks} ({pendingDocs.length})
+            {t.allWorkflowTasks} ({mySubmissions.length})
           </button>
         </div>
       </div>
 
-      {successToast && (
-        <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-bold flex items-center gap-2 animate-in fade-in">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>{successToast}</span>
+      {toast && (
+        <div
+          className={`p-4 rounded-2xl border text-xs font-bold flex items-center gap-2 ${
+            toast.type === 'success'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+              : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
+          }`}
+        >
+          {toast.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <XCircle className="w-4 h-4 shrink-0" />}
+          <span>{toast.text}</span>
         </div>
       )}
 
-      {/* Tasks List */}
       {displayList.length === 0 ? (
-        <div className={`p-12 text-center rounded-3xl border ${
-          theme === 'dark' ? 'bg-[#132019] border-[#24382D]' : 'bg-white border-[#DCE3DC] shadow-xs'
-        }`}>
-          <div className="w-14 h-14 mx-auto mb-3 rounded-2xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
-            <CheckCircle2 className="w-7 h-7" />
-          </div>
+        <div
+          className={`p-12 text-center rounded-3xl border ${
+            theme === 'dark' ? 'bg-[#132019] border-[#24382D]' : 'bg-white border-[#DCE3DC]'
+          }`}
+        >
+          <Clock className="w-8 h-8 mx-auto mb-3 text-[#25A66A]" />
           <h3 className="text-sm font-bold text-gray-900 dark:text-white mb-1">
-            {language === 'ar' ? 'لا توجد مهام تدقيق معلقة حالياً' : 'All workflows up to date!'}
+            {activeTab === 'pending'
+              ? language === 'ar'
+                ? 'لا توجد وثائق بانتظار المراجعة حالياً'
+                : 'No pending reviews right now'
+              : language === 'ar'
+                ? 'لم تقم برفع أي وثائق بعد'
+                : 'You have not uploaded any documents yet'}
           </h3>
-          <p className="text-xs text-gray-400 max-w-sm mx-auto">
-            {language === 'ar' ? 'تمت معالجة واعتماد جميع مسارات التدقيق المسندة لدورك الوظيفي.' : 'No pending reviews assigned to your clearance tier.'}
-          </p>
         </div>
       ) : (
         <div className="space-y-4">
-          {displayList.map((doc) => (
-            <div
-              key={doc.id}
-              className={`p-6 rounded-3xl border transition-all space-y-4 ${
-                theme === 'dark' ? 'bg-[#081513] border-[#1d3630]' : 'bg-white border-[#CBD5E1] shadow-sm'
-              }`}
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className={`font-mono text-xs font-bold px-2.5 py-1 rounded-lg border ${
-                    theme === 'dark'
-                      ? 'bg-[#205D4E20] text-[#80e5cb] border-[#205D4E40]'
-                      : 'bg-[#DCEDE2] text-[#0d3b30] border-[#a3d9bc]'
-                  }`}>
-                    {doc.archivalCode}
-                  </span>
-                  <span className="text-xs text-slate-500 font-mono">({doc.referenceNumber})</span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30">
-                    {t.status_under_review}
-                  </span>
-                </div>
+          {displayList.map((doc) => {
+            const canReviewDoc =
+              doc.status === 'pending_review' &&
+              (currentUser.role === 'admin' ||
+                currentUser.role === 'board_chair' ||
+                doc.assignedReviewerRole === currentUser.role ||
+                (currentUser.role === 'legal_advisor' &&
+                  (doc.category === 'contracts' || doc.category === 'board_decisions')) ||
+                (currentUser.role === 'accountant' &&
+                  (doc.category === 'financial' || doc.category === 'invoices')));
 
-                <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-gray-400">
-                  <UserCheck className="w-3.5 h-3.5 text-[#1A4E42]" />
-                  <span>{t.currentAssignee}: <b className="text-slate-900 dark:text-gray-200">{language === 'ar' ? doc.currentAssigneeNameAr : doc.currentAssigneeNameEn}</b></span>
-                </div>
-              </div>
+            return (
+              <div
+                key={doc.id}
+                className={`p-6 rounded-3xl border space-y-4 ${
+                  theme === 'dark' ? 'bg-[#081513] border-[#1d3630]' : 'bg-white border-[#CBD5E1] shadow-sm'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-[#205D4E]/20 text-[#25A66A] border border-[#205D4E]/40">
+                      {doc.archivalCode}
+                    </span>
+                    {doc.referenceNumber && <span className="text-xs font-mono text-slate-400">({doc.referenceNumber})</span>}
+                    <span
+                      className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                        doc.status === 'approved'
+                          ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                          : doc.status === 'rejected'
+                            ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                            : 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                      }`}
+                    >
+                      {(t as any)[`status_${doc.status}`] || doc.status}
+                    </span>
+                  </div>
 
-              <div>
-                <h3 
-                  onClick={() => setSelectedDocument(doc)}
-                  className="text-base font-bold text-slate-900 dark:text-white hover:underline cursor-pointer"
-                >
-                  {language === 'ar' ? doc.titleAr : doc.titleEn}
-                </h3>
-                <p className="text-xs text-slate-600 dark:text-gray-400 mt-1">
-                  {language === 'ar' ? doc.summaryAr : doc.summaryEn}
-                </p>
-              </div>
-
-              {/* Action Bar */}
-              <div className={`p-4 rounded-2xl border space-y-3 ${
-                theme === 'dark' ? 'bg-black/30 border-white/5' : 'bg-slate-50 border-slate-200'
-              }`}>
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
-                  <input
-                    type="text"
-                    value={commentInputs[doc.id] || ''}
-                    onChange={(e) => setCommentInputs({ ...commentInputs, [doc.id]: e.target.value })}
-                    placeholder={t.addApprovalComment}
-                    className={`flex-1 px-3 py-2 rounded-xl text-xs outline-none border transition-all ${
-                      theme === 'dark'
-                        ? 'bg-[#081513] border-[#1d3630] focus:border-[#205D4E] text-white placeholder-slate-500'
-                        : 'bg-white border-[#CBD5E1] focus:border-[#1A4E42] text-slate-900 placeholder-slate-400 shadow-xs'
-                    }`}
-                  />
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={() => handleAction(doc.id, 'approve')}
-                      className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+                      onClick={() => setSelectedDocument(doc)}
+                      className="px-3 py-1.5 rounded-xl border border-[#24382D] text-xs font-bold flex items-center gap-1.5 hover:bg-[#176B45]/20 cursor-pointer"
                     >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>{t.approve}</span>
+                      <Eye className="w-3.5 h-3.5 text-[#25A66A]" />
+                      <span>{language === 'ar' ? 'معاينة الملف والبيانات' : 'Preview File & Details'}</span>
                     </button>
-                    <button
-                      onClick={() => handleAction(doc.id, 'revision')}
-                      className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs shadow-md transition-all active:scale-95 cursor-pointer"
-                    >
-                      <span>{t.requestRevision}</span>
-                    </button>
-                    <button
-                      onClick={() => handleAction(doc.id, 'reject')}
-                      className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-md transition-all active:scale-95 cursor-pointer"
-                    >
-                      <span>{t.reject}</span>
-                    </button>
+
+                    {doc.status === 'rejected' && doc.uploaderUid === currentUser.id && (
+                      <button
+                        onClick={() => {
+                          setEditingDocument(doc);
+                          setIsUploadModalOpen(true);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>{language === 'ar' ? 'تعديل وإعادة إرسال' : 'Edit & Resubmit'}</span>
+                      </button>
+                    )}
                   </div>
                 </div>
+
+                <div>
+                  <h3 className="text-base font-bold text-gray-900 dark:text-white">
+                    {language === 'ar' ? doc.titleAr : doc.titleEn || doc.titleAr}
+                  </h3>
+                  {(doc.summaryAr || doc.summaryEn) && (
+                    <p className="text-xs text-slate-400 mt-1">
+                      {language === 'ar' ? doc.summaryAr || doc.summaryEn : doc.summaryEn || doc.summaryAr}
+                    </p>
+                  )}
+                  <div className="text-[11px] font-mono text-slate-400 mt-2">
+                    {doc.fileName} • {(doc.amount || 0).toLocaleString()} {doc.currency || 'EGP'} •{' '}
+                    {language === 'ar' ? doc.uploaderNameAr : doc.uploaderNameEn}
+                  </div>
+                </div>
+
+                {doc.status === 'rejected' && doc.rejectionReason && (
+                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs flex items-start gap-2">
+                    <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>{language === 'ar' ? 'سبب الرفض: ' : 'Rejection reason: '}</strong>
+                      {doc.rejectionReason}
+                    </span>
+                  </div>
+                )}
+
+                {canReviewDoc && (
+                  <div
+                    className={`p-4 rounded-2xl border space-y-3 ${
+                      theme === 'dark' ? 'bg-black/30 border-white/10' : 'bg-slate-50 border-slate-200'
+                    }`}
+                  >
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                      <input
+                        type="text"
+                        value={commentInputs[doc.id] || ''}
+                        onChange={(e) => setCommentInputs({ ...commentInputs, [doc.id]: e.target.value })}
+                        placeholder={t.addApprovalComment}
+                        className={`flex-1 px-3 py-2 rounded-xl text-xs outline-none border ${
+                          theme === 'dark' ? 'bg-[#081513] border-[#1d3630] text-white' : 'bg-white border-[#CBD5E1]'
+                        }`}
+                      />
+                      <button
+                        onClick={() => handleApprove(doc.id)}
+                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{t.approve}</span>
+                      </button>
+                      <button
+                        onClick={() => handleReject(doc.id)}
+                        className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <XCircle className="w-3.5 h-3.5" />
+                        <span>{t.reject}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

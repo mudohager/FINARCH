@@ -1,0 +1,241 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User directory profile, email-link mapping, active status, and RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nameAr": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "nameEn": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "email": { "type": "string", "maxLength": 320 },
+        "role": { "type": "string", "enum": ["admin", "board_chair", "accountant", "legal_advisor", "employee"] },
+        "status": { "type": "string", "enum": ["active", "disabled"] },
+        "isTestSession": { "type": "boolean" },
+        "linkedUid": { "type": "string", "maxLength": 128 },
+        "titleAr": { "type": "string", "maxLength": 150 },
+        "titleEn": { "type": "string", "maxLength": 150 },
+        "departmentAr": { "type": "string", "maxLength": 150 },
+        "departmentEn": { "type": "string", "maxLength": 150 },
+        "avatarUrl": { "type": "string", "maxLength": 1024 },
+        "canViewTopSecret": { "type": "boolean" },
+        "canApproveWorkflows": { "type": "boolean" },
+        "canManageSettings": { "type": "boolean" },
+        "canManageUsers": { "type": "boolean" },
+        "canPermanentlyDelete": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "nameAr", "nameEn", "role", "canViewTopSecret", "canApproveWorkflows", "canManageSettings", "canManageUsers", "canPermanentlyDelete", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII storage for user email and private contact details.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 320 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "ArchivalCounter": {
+      "title": "ArchivalCounter",
+      "description": "Transactional sequential counter for unique archive numbers per category and year.",
+      "type": "object",
+      "properties": {
+        "categoryCode": { "type": "string", "enum": ["CON", "FIN", "INV", "BOD", "COR", "ARC"] },
+        "year": { "type": "integer" },
+        "lastSeq": { "type": "integer" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["categoryCode", "year", "lastSeq", "updatedBy", "updatedAt"]
+    },
+    "ArchiveDocument": {
+      "title": "ArchiveDocument",
+      "description": "Real uploaded and processed financial or legal document record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "archivalCode": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "referenceNumber": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "enum": ["contracts", "financial", "invoices", "board_decisions", "correspondence", "archive_registry"] },
+        "categoryCode": { "type": "string", "enum": ["CON", "FIN", "INV", "BOD", "COR", "ARC"] },
+        "fileType": { "type": "string", "enum": ["pdf", "docx", "xlsx", "image"] },
+        "mimeType": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "fileSize": { "type": "number" },
+        "fileHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "storagePath": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "downloadUrl": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "titleAr": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "titleEn": { "type": "string", "maxLength": 300 },
+        "departmentAr": { "type": "string", "maxLength": 150 },
+        "departmentEn": { "type": "string", "maxLength": 150 },
+        "departmentKey": { "type": "string", "enum": ["legal", "finance", "board", "customer_service", "archival_unit"] },
+        "year": { "type": "integer" },
+        "date": { "type": "string", "maxLength": 40 },
+        "relatedPartyAr": { "type": "string", "maxLength": 200 },
+        "relatedPartyEn": { "type": "string", "maxLength": 200 },
+        "confidentiality": { "type": "string", "enum": ["normal", "confidential", "top_secret"] },
+        "status": { "type": "string", "enum": ["draft", "pending_review", "approved", "rejected", "archived"] },
+        "pageCount": { "type": "integer" },
+        "ocrTextAr": { "type": "string", "maxLength": 100000 },
+        "ocrTextEn": { "type": "string", "maxLength": 100000 },
+        "summaryAr": { "type": "string", "maxLength": 5000 },
+        "summaryEn": { "type": "string", "maxLength": 5000 },
+        "keywords": { "type": "array" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 16 },
+        "uploaderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploaderNameAr": { "type": "string", "maxLength": 150 },
+        "uploaderNameEn": { "type": "string", "maxLength": 150 },
+        "assignedReviewerRole": { "type": "string", "enum": ["admin", "board_chair", "accountant", "legal_advisor", "employee"] },
+        "workflow": { "type": "array" },
+        "statusHistory": { "type": "array" },
+        "rejectionReason": { "type": "string", "maxLength": 1000 },
+        "isPermanentHold": { "type": "boolean" },
+        "isDeleted": { "type": "boolean" },
+        "deletedAt": { "type": "string", "maxLength": 50 },
+        "version": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "archivalCode", "category", "categoryCode", "fileType", "mimeType", "fileName", "fileSize", "fileHash", "storagePath", "downloadUrl", "titleAr", "confidentiality", "status", "uploaderUid", "assignedReviewerRole", "workflow", "statusHistory", "isPermanentHold", "isDeleted", "version", "createdAt", "updatedAt"]
+    },
+    "DocumentPreview": {
+      "title": "DocumentPreview",
+      "description": "Parsed structured preview content (sanitized DOCX HTML or XLSX tables) linked to a parent ArchiveDocument.",
+      "type": "object",
+      "properties": {
+        "docId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploaderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileType": { "type": "string", "enum": ["pdf", "docx", "xlsx", "image"] },
+        "htmlContent": { "type": "string", "maxLength": 400000 },
+        "sheetsJson": { "type": "string", "maxLength": 400000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["docId", "uploaderUid", "fileType", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable append-only audit trail for document and system actions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userNameAr": { "type": "string", "maxLength": 150 },
+        "userNameEn": { "type": "string", "maxLength": 150 },
+        "userRole": { "type": "string", "enum": ["admin", "board_chair", "accountant", "legal_advisor", "employee"] },
+        "actionType": { "type": "string", "enum": ["upload", "ocr_run", "edit", "submit", "approve", "reject", "resubmit", "view", "download", "delete", "restore", "setting_change", "user_role_change", "ai_query"] },
+        "documentId": { "type": "string", "maxLength": 128 },
+        "documentCode": { "type": "string", "maxLength": 64 },
+        "detailsAr": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "detailsEn": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["success", "failed", "warning"] },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "userNameAr", "userNameEn", "userRole", "actionType", "detailsAr", "detailsEn", "status", "timestamp"]
+    },
+    "SystemNotification": {
+      "title": "SystemNotification",
+      "description": "Real-time workflow and archive notifications scoped by user or role.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetUid": { "type": "string", "maxLength": 128 },
+        "targetRole": { "type": "string", "enum": ["all", "admin", "board_chair", "accountant", "legal_advisor", "employee"] },
+        "type": { "type": "string", "enum": ["upload", "assignment", "approved", "rejected", "resubmitted", "expiry_alert", "security"] },
+        "titleAr": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "titleEn": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "messageAr": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "messageEn": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "read": { "type": "boolean" },
+        "documentId": { "type": "string", "maxLength": 128 },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUid", "targetRole", "type", "titleAr", "titleEn", "messageAr", "messageEn", "read", "priority", "createdAt"]
+    },
+    "SystemSettings": {
+      "title": "SystemSettings",
+      "description": "Corporate archive configuration persisted in Firestore.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyNameAr": { "type": "string", "maxLength": 200 },
+        "companyNameEn": { "type": "string", "maxLength": 200 },
+        "companyLocationAr": { "type": "string", "maxLength": 200 },
+        "companyLocationEn": { "type": "string", "maxLength": 200 },
+        "companyCapitalEgp": { "type": "number" },
+        "companyActivityAr": { "type": "string", "maxLength": 300 },
+        "companyActivityEn": { "type": "string", "maxLength": 300 },
+        "autoOcrEnabled": { "type": "boolean" },
+        "smartClassificationEnabled": { "type": "boolean" },
+        "twoFactorEnabled": { "type": "boolean" },
+        "backupSchedule": { "type": "string", "enum": ["daily", "weekly"] },
+        "storageRetentionPolicyYears": { "type": "integer" },
+        "archivalPrefix": { "type": "string", "maxLength": 12 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "companyNameAr", "companyNameEn", "autoOcrEnabled", "smartClassificationEnabled", "storageRetentionPolicyYears", "archivalPrefix", "updatedAt"]
+    },
+    "AiConversation": {
+      "title": "AiConversation",
+      "description": "Per-user AI Assistant conversation history.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "messages": { "type": "array" },
+        "isPinned": { "type": "boolean" },
+        "isDeleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "title", "messages", "isPinned", "isDeleted", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public-safe user profile and RBAC flags."
+    },
+    "/users/{userId}/private/{infoId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Private PII document isolated from non-owners and non-admins."
+    },
+    "/users/{userId}/conversations/{convId}": {
+      "schema": { "$ref": "#/entities/AiConversation" },
+      "description": "User's private AI conversation sessions."
+    },
+    "/counters/{counterId}": {
+      "schema": { "$ref": "#/entities/ArchivalCounter" },
+      "description": "Sequential archival number counters incremented transactionally."
+    },
+    "/documents/{docId}": {
+      "schema": { "$ref": "#/entities/ArchiveDocument" },
+      "description": "Uploaded archive documents with status-gated visibility and approval workflow."
+    },
+    "/documents/{docId}/preview/{previewId}": {
+      "schema": { "$ref": "#/entities/DocumentPreview" },
+      "description": "Parsed HTML/sheet preview linked to parent ArchiveDocument."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Append-only immutable audit trail."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/SystemNotification" },
+      "description": "Workflow and archive alert notifications."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSettings" },
+      "description": "Corporate archive system settings."
+    }
+  }
+}

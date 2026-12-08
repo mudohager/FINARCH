@@ -81,7 +81,7 @@
   }
 
   /* Headings & High-Order Titles Hierarchy */
-  html:not(.dark) h1,
+  html:not(.dark) h1:not(.finarch-vault-title),
   html:not(.dark) h2,
   html:not(.dark) h3,
   html:not(.dark) h4,
@@ -91,7 +91,7 @@
     font-weight: 700;
   }
 
-  html.dark h1,
+  html.dark h1:not(.finarch-vault-title),
   html.dark h2,
   html.dark h3,
   html.dark h4,
@@ -273,3 +273,143 @@
   background: rgba(37, 130, 99, 0.35);
   color: transparent;
 }
+
+/* FINARCH INVESTMENTS Vault Landing Experience */
+.finarch-vault-root {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: radial-gradient(ellipse at 50% 35%, #0f3a2b 0%, #0a2219 38%, #06120d 75%, #040c09 100%);
+  color: #ffffff;
+  font-family: 'IBM Plex Sans', system-ui, sans-serif;
+}
+
+.finarch-vault-root::before {
+  content: "";
+  position: fixed;
+  inset: -20%;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 20% 30%, rgba(34, 197, 139, 0.16), transparent 35%),
+    radial-gradient(circle at 80% 60%, rgba(240, 194, 75, 0.10), transparent 35%),
+    radial-gradient(circle at 60% 10%, rgba(34, 197, 139, 0.10), transparent 30%);
+  animation: finarch-aurora 22s ease-in-out infinite alternate;
+}
+
+@keyframes finarch-aurora {
+  to {
+    transform: translate(3%, 2%) scale(1.05);
+  }
+}
+
+.finarch-vault-hero {
+  position: fixed;
+  left: 50%;
+  top: 37%;
+  transform: translate(-50%, -50%);
+  transition: top 1.2s cubic-bezier(0.4, 0, 0.2, 1), transform 1.2s cubic-bezier(0.4, 0, 0.2, 1);
+  pointer-events: none;
+}
+
+.finarch-vault-root.is-open .finarch-vault-hero {
+  top: 7%;
+  transform: translate(-50%, -50%) scale(0.45);
+}
+
+.finarch-vault-hero-circle {
+  width: min(124px, 30vw, 22vh);
+  height: min(124px, 30vw, 22vh);
+  border-radius: 9999px;
+  overflow: hidden;
+  filter: drop-shadow(0 0 18px rgba(240, 194, 75, 0.8));
+  -webkit-mask-image: radial-gradient(circle, #000 94%, rgba(0, 0, 0, 0.8) 98%, transparent 100%);
+  mask-image: radial-gradient(circle, #000 94%, rgba(0, 0, 0, 0.8) 98%, transparent 100%);
+}
+
+.finarch-vault-hero-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50.46% 49.87%;
+  transform: scale(1.38);
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.finarch-vault-txt {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 66%;
+  text-align: center;
+  pointer-events: none;
+  padding: 0 12px;
+}
+
+.finarch-vault-title {
+  margin: 0;
+  font-family: 'Orbitron', sans-serif;
+  font-weight: 800 !important;
+  white-space: nowrap;
+  font-size: clamp(24px, 4.4vw, 56px);
+  letter-spacing: 0.12em;
+  background: linear-gradient(100deg, #f0c24b, #fff7d6, #5ff0b4, #fff7d6, #f0c24b);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent;
+  animation: finarch-shimmer 9s linear infinite;
+  filter: drop-shadow(0 2px 12px rgba(0, 20, 50, 0.6));
+}
+
+@keyframes finarch-shimmer {
+  to {
+    background-position: -250% 0;
+  }
+}
+
+.finarch-vault-sub {
+  display: block;
+  margin: 8px 0 20px;
+  font-size: 0.3em;
+  letter-spacing: 0.5em;
+  padding-left: 0.5em;
+  font-weight: 600;
+}
+
+.finarch-vault-btn {
+  pointer-events: auto;
+  cursor: pointer;
+  border: 0;
+  border-radius: 99px;
+  padding: 18px 44px;
+  font: 700 18px 'IBM Plex Sans', sans-serif;
+  letter-spacing: 0.06em;
+  color: #ffffff;
+  background: linear-gradient(90deg, #1b8a5f, #2fc58b);
+  box-shadow: 0 0 30px rgba(47, 197, 139, 0.5);
+  transition: transform 0.35s ease, box-shadow 0.35s ease;
+}
+
+.finarch-vault-btn:hover {
+  transform: scale(1.05);
+  box-shadow: 0 0 44px rgba(240, 194, 75, 0.7);
+}
+
+.finarch-vault-btn:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .finarch-vault-title,
+  .finarch-vault-root::before {
+    animation: none !important;
+  }
+}
+
